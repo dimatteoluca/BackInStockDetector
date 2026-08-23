@@ -30,16 +30,37 @@ async function checkProduct(product) {
 
     const browser = await puppeteer.launch({
         headless: "new",
-        args: ["--no-sandbox", "--disable-setuid-sandbox"]
+        args: [
+            "--no-sandbox",
+            "--disable-setuid-sandbox",
+            "--disable-dev-shm-usage",
+            "--disable-gpu",
+            "--window-size=1920,1080"
+        ]
     });
 
     const page = await browser.newPage();
+
+    // User agent reale (SumUpStore nasconde elementi ai browser headless)
+    await page.setUserAgent(
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+    );
+
     await page.goto(product.url, { waitUntil: "networkidle2" });
 
-    // Seleziona variante
+    // Seleziona variante (versione robusta)
     if (product.variantSelector && product.variantValue) {
-        await page.select(product.variantSelector, product.variantValue);
-        await page.waitForTimeout(1500);
+        try {
+            console.log(`⏳ Attendo select per ${product.name}...`);
+            await page.waitForSelector(product.variantSelector, { timeout: 5000 });
+
+            console.log(`🔧 Seleziono variante per ${product.name}`);
+            await page.select(product.variantSelector, product.variantValue);
+
+            await page.waitForTimeout(1500);
+        } catch (err) {
+            console.log(`⚠️ Select non trovato per ${product.name}, continuo senza selezionare variante`);
+        }
     }
 
     // Verifica sold out
