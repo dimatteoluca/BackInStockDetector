@@ -29,7 +29,7 @@ async function checkProduct(product) {
     console.log(`🔍 Controllo: ${product.name}`);
 
     const browser = await puppeteer.launch({
-        headless: "new",
+        headless: false,
         args: [
             "--no-sandbox",
             "--disable-setuid-sandbox",
