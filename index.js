@@ -1,4 +1,6 @@
-const puppeteer = require("puppeteer");
+const puppeteer = require("puppeteer-extra");
+const StealthPlugin = require("puppeteer-extra-plugin-stealth");
+puppeteer.use(StealthPlugin());
 const axios = require("axios");
 const fs = require("fs");
 const path = require("path");
@@ -29,7 +31,7 @@ async function checkProduct(product) {
     console.log(`🔍 Controllo: ${product.name}`);
 
     const browser = await puppeteer.launch({
-        headless: false,
+        headless: "new",
         args: [
             "--no-sandbox",
             "--disable-setuid-sandbox",
