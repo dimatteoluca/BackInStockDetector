@@ -1,10 +1,18 @@
+require("dotenv").config();
+
 const puppeteer = require("puppeteer-extra");
 const StealthPlugin = require("puppeteer-extra-plugin-stealth");
 puppeteer.use(StealthPlugin());
+
 const axios = require("axios");
 const fs = require("fs");
 const path = require("path");
+const FormData = require("form-data");
 const config = require("./config");
+
+async function wait(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+}
 
 async function sendTelegramText(msg) {
     const url = `https://api.telegram.org/bot${config.telegramToken}/sendMessage`;
@@ -17,13 +25,14 @@ async function sendTelegramText(msg) {
 
 async function sendTelegramPhoto(imagePath, caption) {
     const url = `https://api.telegram.org/bot${config.telegramToken}/sendPhoto`;
-    const formData = {
-        chat_id: config.chatId,
-        caption,
-        photo: fs.createReadStream(imagePath)
-    };
-    await axios.post(url, formData, {
-        headers: formData.getHeaders?.()
+
+    const form = new FormData();
+    form.append("chat_id", config.chatId);
+    form.append("caption", caption);
+    form.append("photo", fs.createReadStream(imagePath));
+
+    await axios.post(url, form, {
+        headers: form.getHeaders()
     });
 }
 
@@ -43,29 +52,37 @@ async function checkProduct(product) {
 
     const page = await browser.newPage();
 
-    // User agent reale (SumUpStore nasconde elementi ai browser headless)
     await page.setUserAgent(
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
     );
 
-    await page.goto(product.url, { waitUntil: "networkidle2" });
+    await page.goto(product.url, { waitUntil: "domcontentloaded" });
+    await wait(1500);
 
-    // Seleziona variante (versione robusta)
     if (product.variantSelector && product.variantValue) {
         try {
-            console.log(`⏳ Attendo select per ${product.name}...`);
-            await page.waitForSelector(product.variantSelector, { timeout: 5000 });
+            console.log(`⏳ Attendo wrapper del select...`);
+            await page.waitForSelector('.Select_selectWrapper__HGI2R', { timeout: 30000 });
 
-            console.log(`🔧 Seleziono variante per ${product.name}`);
-            await page.select(product.variantSelector, product.variantValue);
+            console.log(`⏳ Attendo che il select abbia opzioni...`);
+            const selectReady = await page.waitForFunction(() => {
+                const el = document.querySelector('#select-variant');
+                return el && el.options && el.options.length > 0;
+            }, { timeout: 30000 }).catch(() => false);
 
-            await page.waitForTimeout(1500);
+            if (!selectReady) {
+                console.log(`⚠️ Select non trovato, continuo senza selezionare variante`);
+            } else {
+                console.log(`🔧 Seleziono variante...`);
+                await page.select(product.variantSelector, product.variantValue);
+                await wait(1500);
+            }
+
         } catch (err) {
-            console.log(`⚠️ Select non trovato per ${product.name}, continuo senza selezionare variante`);
+            console.log(`⚠️ Errore selezione variante: ${err.message}`);
         }
     }
 
-    // Verifica sold out
     const soldOut = await page.$(product.soldOutSelector);
 
     if (soldOut) {
