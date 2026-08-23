@@ -2,7 +2,7 @@ name: Monitor BackInStock
 
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "0 * * * *"
   workflow_dispatch:
 
 jobs:
@@ -23,6 +23,7 @@ jobs:
           npm install
           sudo apt-get update
           sudo apt-get install -y \
+            xvfb \
             libx11-dev \
             libx11-xcb1 \
             libxcomposite1 \
@@ -38,8 +39,14 @@ jobs:
             libgbm1 \
             libasound2t64
 
+      - name: Start Xvfb
+        run: |
+          export DISPLAY=:99
+          Xvfb :99 -screen 0 1920x1080x24 &
+
       - name: Run monitor script
         env:
+          DISPLAY: :99
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: node index.js
