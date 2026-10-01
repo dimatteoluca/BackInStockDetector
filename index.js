@@ -83,20 +83,75 @@ async function checkProduct(product) {
         }
     }
 
-    const soldOut = await page.$(product.soldOutSelector);
+    // Controlla eventuali redirect
+    if (page.url() !== product.url) {
+        console.log(`⚠️ Redirect rilevato: ${page.url()}`);
+    }
 
-    if (soldOut) {
-        console.log(`❌ ${product.name}: ancora sold out`);
-    } else {
-        console.log(`🎉 ${product.name}: DISPONIBILE!`);
+    // Analizza lo stato reale della pagina
+    const pageState = await page.evaluate(() => {
+        const bodyText = document.body.innerText;
 
-        const screenshotPath = `${product.name.replace(/\s+/g, "_")}.png`;
-        await page.screenshot({ path: screenshotPath, fullPage: true });
+        if (bodyText.includes("Page not found")) {
+            return "not_found";
+        }
 
-        const message = `🎉 <b>${product.name} è DISPONIBILE!</b>\n\n🔗 <a href="${product.url}">Apri il prodotto</a>`;
-        await sendTelegramText(message);
+        const hasVariantSelector =
+            document.querySelector("#select-variant") !== null;
 
-        await sendTelegramPhoto(screenshotPath, `📸 Screenshot: ${product.name}`);
+        const hasSoldOut =
+            document.querySelector('[data-selector="sold-out"]') !== null;
+
+        if (!hasVariantSelector) {
+            return "invalid_product_page";
+        }
+
+        if (hasSoldOut) {
+            return "sold_out";
+        }
+
+        return "available";
+    });
+
+    switch (pageState) {
+        case "not_found":
+            console.log(`🚫 ${product.name}: pagina non trovata`);
+            break;
+
+        case "invalid_product_page":
+            console.log(`⚠️ ${product.name}: pagina prodotto non valida`);
+            break;
+
+        case "sold_out":
+            console.log(`❌ ${product.name}: ancora sold out`);
+            break;
+
+        case "available":
+            console.log(`🎉 ${product.name}: DISPONIBILE!`);
+
+            const screenshotPath =
+                `${product.name.replace(/\s+/g, "_")}.png`;
+
+            await page.screenshot({
+                path: screenshotPath,
+                fullPage: true
+            });
+
+            const message =
+                `🎉 <b>${product.name} è DISPONIBILE!</b>\n\n` +
+                `🔗 ${product.url}Apri il prodotto</a>`;
+
+            await sendTelegramText(message);
+            await sendTelegramPhoto(
+                screenshotPath,
+                `📸 Screenshot: ${product.name}`
+            );
+
+            break;
+
+        default:
+            console.log(`⚠️ ${product.name}: stato pagina sconosciuto`);
+            break;
     }
 
     await browser.close();
